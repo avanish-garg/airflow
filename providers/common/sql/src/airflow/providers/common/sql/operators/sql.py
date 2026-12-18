@@ -597,9 +597,7 @@ class SQLExecuteQueryOperator(BaseSQLOperator):
             # single query results are going to be returned, and we return the first element
             # of the list in this case from the (always) list returned by _process_output
             return self._process_output([output], hook.descriptions)[-1]
-        result = self._process_output(output, hook.descriptions)
-        self.log.info("result: %s", result)
-        return result
+        return self._process_output(output, hook.descriptions)
 
     def prepare_template(self) -> None:
         """Parse template file for attribute parameters."""

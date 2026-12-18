@@ -288,6 +288,38 @@ def test_exec_success_with_process_output(
 
 
 @pytest.mark.parametrize(
+    ("sql", "return_last", "split_statements"),
+    [
+        pytest.param(["select * from dummy"], True, None, id="list-of-statements"),
+        pytest.param("select * from dummy;select * from dummy2", False, True, id="split-without-return-last"),
+    ],
+)
+@mock.patch.object(SQLExecuteQueryOperator, "log", autospec=True)
+def test_exec_does_not_log_results_of_multiple_statements_by_default(
+    mock_log, sql, return_last, split_statements
+):
+    class SQLExecuteQueryOperatorForTest(SQLExecuteQueryOperator):
+        _mock_db_api_hook = MagicMock(spec=DbApiHook)
+
+        def get_db_hook(self):
+            return self._mock_db_api_hook
+
+    op = SQLExecuteQueryOperatorForTest(
+        task_id=TASK_ID,
+        sql=sql,
+        do_xcom_push=True,
+        return_last=return_last,
+        split_statements=split_statements,
+    )
+    op._mock_db_api_hook.run.return_value = [[Row(id="1", value="value1")]]
+    op._mock_db_api_hook.descriptions = [[("id",), ("value",)]]
+
+    op.execute(None)
+
+    mock_log.info.assert_called_once_with("Executing: %s", sql)
+
+
+@pytest.mark.parametrize(
     ("connection_port", "default_port", "expected_port"),
     [(None, 4321, 4321), (1234, None, 1234), (1234, 4321, 1234)],
 )
