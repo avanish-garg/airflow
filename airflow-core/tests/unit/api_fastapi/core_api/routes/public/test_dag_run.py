@@ -1401,6 +1401,17 @@ class TestGetDagRuns:
         body = response.json()
         assert body["detail"] == expected_detail
 
+    @pytest.mark.parametrize("value", ["2024-01-01T00:00:00", "2024-01-01"])
+    @pytest.mark.parametrize(
+        "param", ["logical_date_gte", "run_after_lt", "start_date_gte", "end_date_lte", "updated_at_gt"]
+    )
+    def test_datetime_filter_without_timezone_returns_422(self, test_client, param, value):
+        response = test_client.get("/dags/~/dagRuns", params={param: value})
+        assert response.status_code == 422
+        (error,) = response.json()["detail"]
+        assert error["loc"] == ["query", param]
+        assert error["msg"] == "Input should have timezone info"
+
     @pytest.mark.usefixtures("make_dag_with_multiple_versions")
     @pytest.mark.parametrize(
         ("dag_id", "query_params", "expected_dag_run_ids"),

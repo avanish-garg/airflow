@@ -2231,6 +2231,15 @@ class TestGetTaskInstances(TestTaskInstanceEndpoint):
             == f"Invalid value for state. Valid values are {', '.join(TaskInstanceState)}"
         )
 
+    @pytest.mark.parametrize("value", ["2024-01-01T00:00:00", "2024-01-01"])
+    @pytest.mark.parametrize("param", ["start_date_gte", "end_date_lte", "logical_date_lt"])
+    def test_datetime_filter_without_timezone_returns_422(self, test_client, param, value):
+        response = test_client.get("/dags/~/dagRuns/~/taskInstances", params={param: value})
+        assert response.status_code == 422
+        (error,) = response.json()["detail"]
+        assert error["loc"] == ["query", param]
+        assert error["msg"] == "Input should have timezone info"
+
     def test_no_duplicate_joins_in_get_task_instances_query(self, test_client, session):
         """Regression test for #62027: the get_task_instances endpoint must not emit duplicate JOINs.
 

@@ -16,11 +16,11 @@
 # under the License.
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, cast
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Query, status
+from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
@@ -168,12 +168,12 @@ def get_event_logs(
         Depends(filter_param_factory(Log.event, list[str] | None, FilterOptionEnum.IN, "included_events")),
     ],
     before: Annotated[
-        FilterParam[datetime | None],
-        Depends(filter_param_factory(Log.dttm, datetime | None, FilterOptionEnum.LESS_THAN, "before")),
+        FilterParam[AwareDatetime | None],
+        Depends(filter_param_factory(Log.dttm, AwareDatetime | None, FilterOptionEnum.LESS_THAN, "before")),
     ],
     after: Annotated[
-        FilterParam[datetime | None],
-        Depends(filter_param_factory(Log.dttm, datetime | None, FilterOptionEnum.GREATER_THAN, "after")),
+        FilterParam[AwareDatetime | None],
+        Depends(filter_param_factory(Log.dttm, AwareDatetime | None, FilterOptionEnum.GREATER_THAN, "after")),
     ],
     # Pattern search filters (substring match, ILIKE)
     dag_id_pattern: Annotated[_SearchParam, Depends(search_param_factory(Log.dag_id, "dag_id_pattern"))],

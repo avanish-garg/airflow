@@ -29,7 +29,7 @@ from typing import (
 
 from fastapi import HTTPException, Query
 from pendulum.parsing.exceptions import ParserError
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, AwareDatetime, BaseModel
 from sqlalchemy import and_, func, or_
 
 from airflow._shared.timezones import timezone
@@ -188,10 +188,10 @@ def datetime_range_filter_factory(
     null_lower_bound_clause: ColumnElement[bool] | None = None,
 ) -> Callable[[datetime | None, datetime | None, datetime | None, datetime | None], RangeFilter]:
     def depends_datetime(
-        lower_bound_gte: datetime | None = Query(alias=f"{filter_name}_gte", default=None),
-        lower_bound_gt: datetime | None = Query(alias=f"{filter_name}_gt", default=None),
-        upper_bound_lte: datetime | None = Query(alias=f"{filter_name}_lte", default=None),
-        upper_bound_lt: datetime | None = Query(alias=f"{filter_name}_lt", default=None),
+        lower_bound_gte: AwareDatetime | None = Query(alias=f"{filter_name}_gte", default=None),
+        lower_bound_gt: AwareDatetime | None = Query(alias=f"{filter_name}_gt", default=None),
+        upper_bound_lte: AwareDatetime | None = Query(alias=f"{filter_name}_lte", default=None),
+        upper_bound_lt: AwareDatetime | None = Query(alias=f"{filter_name}_lt", default=None),
     ) -> RangeFilter:
         attr = getattr(model, attribute_name or filter_name)
         range_val = Range(

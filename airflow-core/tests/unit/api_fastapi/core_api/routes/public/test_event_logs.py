@@ -666,6 +666,15 @@ class TestGetEventLogs(TestEventLogsEndpoint):
         for event_log, expected_event in zip(resp_json["event_logs"], expected_events):
             assert event_log["event"] == expected_event
 
+    @pytest.mark.parametrize("value", ["2024-01-01T00:00:00", "2024-01-01"])
+    @pytest.mark.parametrize("param", ["before", "after"])
+    def test_datetime_filter_without_timezone_returns_422(self, test_client, param, value):
+        response = test_client.get("/eventLogs", params={param: value})
+        assert response.status_code == 422
+        (error,) = response.json()["detail"]
+        assert error["loc"] == ["query", param]
+        assert error["msg"] == "Input should have timezone info"
+
     def test_get_event_logs_selects_only_display_name_columns(self, test_client):
         with capture_orm_selects("log") as statements:
             response = test_client.get("/eventLogs")
