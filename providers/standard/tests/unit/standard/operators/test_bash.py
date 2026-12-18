@@ -28,12 +28,13 @@ from unittest import mock
 import pytest
 
 from airflow.providers.common.compat.sdk import (
+    DAG,
     AirflowException,
     AirflowSkipException,
     AirflowTaskTimeout,
     timezone,
 )
-from airflow.providers.standard.hooks.subprocess import SubprocessResult
+from airflow.providers.standard.hooks.subprocess import SubprocessHook, SubprocessResult
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.utils.state import State
 from airflow.utils.types import DagRunType
@@ -324,3 +325,47 @@ class TestBashOperator:
         task = ti.render_templates(context=context)
         result = task.execute(context=context)
         assert result == "test_templated_fields_task"
+
+    @pytest.mark.db_test
+    def test_templated_bash_script_runs_from_rendered_file(
+        self, dag_maker, create_task_instance_of_operator, tmp_path
+    ):
+        """The rendered script is written to a temporary .sh file that bash runs, not passed to ``bash -c``."""
+        (tmp_path / "sample.sh").write_text('echo "{{ ti.task_id }}"')
+        ti = create_task_instance_of_operator(
+            BashOperator,
+            dag_id="test_templated_bash_script_runs_from_rendered_file",
+            template_searchpath=os.fspath(tmp_path),
+            task_id="run_script",
+            bash_command="sample.sh",
+        )
+        context = {"dag": dag_maker.dag, "ti": ti}
+        task = ti.render_templates(context=context)
+
+        with mock.patch.object(
+            SubprocessHook, "run_command", autospec=True, side_effect=SubprocessHook.run_command
+        ) as run_command:
+            assert task.execute(context=context) == "run_script"
+
+        _, *args = run_command.call_args.kwargs["command"]
+        assert len(args) == 1
+        assert args[0].endswith(".sh")
+
+    @pytest.mark.skipif(not AIRFLOW_V_3_0_PLUS, reason="create_runtime_ti needs the Task SDK")
+    def test_mapped_templated_bash_script_runs_from_rendered_file(self, create_runtime_ti, tmp_path):
+        """A mapped task loads the script while rendering, so it must still run it from a file."""
+        (tmp_path / "sample.sh").write_text('echo "{{ ti.task_id }}"')
+        with DAG("test_mapped_templated_bash_script", template_searchpath=os.fspath(tmp_path)):
+            mapped = BashOperator.partial(task_id="run_script").expand(bash_command=["sample.sh"])
+        ti = create_runtime_ti(task=mapped, map_index=0)
+        context = ti.get_template_context()
+        ti.render_templates(context=context)
+
+        with mock.patch.object(
+            SubprocessHook, "run_command", autospec=True, side_effect=SubprocessHook.run_command
+        ) as run_command:
+            assert ti.task.execute(context=context) == "run_script"
+
+        _, *args = run_command.call_args.kwargs["command"]
+        assert len(args) == 1
+        assert args[0].endswith(".sh")

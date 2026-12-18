@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
-from collections.abc import Callable, Container, Sequence
+from collections.abc import Callable, Container, Iterable, Sequence
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, cast
 
@@ -33,6 +33,8 @@ from airflow.providers.standard.hooks.subprocess import SubprocessHook, Subproce
 from airflow.providers.standard.version_compat import BaseOperator
 
 if TYPE_CHECKING:
+    import jinja2
+
     from airflow.providers.common.compat.sdk import Context
     from airflow.providers.standard.version_compat import ArgNotSet
 
@@ -204,6 +206,33 @@ class BashOperator(BaseOperator):
         env.update(airflow_context_vars)
         return env
 
+    def resolve_template_files(self) -> None:
+        self._detect_script_file()
+        super().resolve_template_files()
+
+    def _do_render_template_fields(
+        self,
+        parent: Any,
+        template_fields: Iterable[str],
+        context: Context,
+        jinja_env: jinja2.Environment,
+        seen_oids: set[int],
+    ) -> None:
+        # Also hooked here because a mapped task never calls resolve_template_files: MappedOperator
+        # renders the unmapped task through _do_render_template_fields, and that loads the script file.
+        if parent is self:
+            self._detect_script_file()
+        super()._do_render_template_fields(parent, template_fields, context, jinja_env, seen_oids)
+
+    def _detect_script_file(self) -> None:
+        """
+        Record that ``bash_command`` is a script file before templating replaces it with the file content.
+
+        Any other command is classified in ``execute`` from its rendered value.
+        """
+        if isinstance(self.bash_command, str) and not self._is_inline_command(bash_command=self.bash_command):
+            self._is_inline_cmd = False
+
     def execute(self, context: Context):
         bash_path: str = shutil.which("bash") or "bash"
         if self.cwd is not None:
@@ -213,7 +242,8 @@ class BashOperator(BaseOperator):
                 raise AirflowException(f"The cwd {self.cwd} must be a directory")
         env = self.get_env(context)
 
-        self._is_inline_cmd = self._is_inline_command(bash_command=cast("str", self.bash_command))
+        if self._is_inline_cmd is None:
+            self._is_inline_cmd = self._is_inline_command(bash_command=cast("str", self.bash_command))
         if self._is_inline_cmd:
             result = self._run_inline_command(bash_path=bash_path, env=env)
         else:
