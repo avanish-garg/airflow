@@ -516,12 +516,6 @@ class LivyAsyncHook(HttpAsyncHook):
         if method not in {"GET", "PATCH", "POST", "PUT", "DELETE", "HEAD"}:
             return {"status": "error", "response": f"Invalid http method {method}"}
 
-        endpoint = (
-            f"{self.endpoint_prefix}/{endpoint}"
-            if self.endpoint_prefix and endpoint
-            else endpoint or self.endpoint_prefix
-        )
-
         try:
             async with self.session(method=method) as session:
                 response = await session.run(

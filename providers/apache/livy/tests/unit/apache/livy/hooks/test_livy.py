@@ -23,7 +23,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import multidict
 import pytest
 import requests
-from aiohttp import ClientResponseError, RequestInfo
+from aiohttp import ClientResponse, ClientResponseError, RequestInfo
 from requests.exceptions import RequestException
 
 from airflow.models import Connection
@@ -939,6 +939,32 @@ class TestLivyAsyncHook:
             method="GET",
             headers={},
         )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("method_name", "args", "expected_endpoint"),
+        [
+            ("get_batch_state", (BATCH_ID,), f"/livy/batches/{BATCH_ID}/state"),
+            ("get_batch_logs", (BATCH_ID, 0, 100), f"/livy/batches/{BATCH_ID}/log"),
+        ],
+    )
+    @mock.patch("airflow.providers.http.hooks.http.AsyncHttpSession.run", autospec=True)
+    @mock.patch("airflow.providers.common.compat.connection.get_async_connection", autospec=True)
+    async def test_endpoint_prefix_is_added_once_to_the_request(
+        self, mock_get_connection, mock_session_run, method_name, args, expected_endpoint
+    ):
+        """The prefix must reach the HTTP session once, as it does in the synchronous hook."""
+        mock_get_connection.return_value = Connection(
+            conn_id=LIVY_CONN_ID, conn_type="http", host="http://host", port=80
+        )
+        mock_session_run.return_value = mock.create_autospec(ClientResponse, instance=True)
+        mock_session_run.return_value.json.return_value = {"state": BatchState.RUNNING.value}
+
+        hook = LivyAsyncHook(livy_conn_id=LIVY_CONN_ID, endpoint_prefix="/livy")
+        result = await getattr(hook, method_name)(*args)
+
+        assert result["status"] == "success"
+        assert mock_session_run.call_args.kwargs["endpoint"] == expected_endpoint
 
     @pytest.mark.asyncio
     @mock.patch("airflow.providers.apache.livy.hooks.livy.LivyAsyncHook.run_method")
