@@ -28,6 +28,7 @@ import pytest
 
 from airflow.models.renderedtifields import RenderedTaskInstanceFields
 from airflow.providers.common.compat.sdk import AirflowException, AirflowSkipException
+from airflow.providers.standard.hooks.subprocess import SubprocessHook
 
 from tests_common.test_utils.db import clear_db_dags, clear_db_runs, clear_rendered_ti_fields
 from tests_common.test_utils.taskinstance import (
@@ -581,6 +582,36 @@ class TestBashDecorator:
         op = render_template_fields(ti, task_arg.operator, context=context)
         result = op.execute(context=context)
         assert result == "test_templated_fields_task"
+
+    @pytest.mark.db_test
+    def test_templated_bash_script_runs_from_rendered_file(self, dag_maker, tmp_path, session):
+        """The rendered script is written to a temporary .sh file that bash runs, not passed to ``bash -c``."""
+        (tmp_path / "sample.sh").write_text('echo "{{ ti.task_id }}"')
+
+        with dag_maker(
+            dag_id="test_templated_bash_script_runs_from_rendered_file",
+            session=session,
+            template_searchpath=os.fspath(tmp_path),
+        ):
+
+            @task.bash
+            def run_script():
+                return "sample.sh"
+
+            task_arg = run_script()
+
+        ti: TaskInstance = dag_maker.create_dagrun().task_instances[0]
+        context = get_template_context(ti, task_arg.operator, session=session)
+        op = render_template_fields(ti, task_arg.operator, context=context)
+
+        with mock.patch.object(
+            SubprocessHook, "run_command", autospec=True, side_effect=SubprocessHook.run_command
+        ) as run_command:
+            assert op.execute(context=context) == "run_script"
+
+        _, *args = run_command.call_args.kwargs["command"]
+        assert len(args) == 1
+        assert args[0].endswith(".sh")
 
     @pytest.mark.skipif(
         not AIRFLOW_V_3_0_PLUS, reason="On Airflow 2, @task.bash is the decorator in Airflow core"
